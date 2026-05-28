@@ -1,0 +1,10 @@
+# PeriphManager backend bağımlılıkları
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+hidapi>=0.14.0
+pywinusb>=0.4.2; sys_platform == "win32"
+pynput>=1.7.7
+psutil>=6.1.0
+SQLAlchemy>=2.0.36
+pywin32>=308; sys_platform == "win32"
+pydantic>=2.10.0

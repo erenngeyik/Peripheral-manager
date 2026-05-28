@@ -1,0 +1,41 @@
+{
+  "name": "peripheral-manager",
+  "version": "0.1.0",
+  "description": "Razer Synapse benzeri, çok cihazlı periferik yönetim uygulaması",
+  "main": "electron/main.js",
+  "author": "",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:electron\"",
+    "dev:renderer": "npm --prefix renderer run dev",
+    "dev:electron": "electron .",
+    "build:renderer": "npm --prefix renderer run build",
+    "start": "electron .",
+    "backend": "python backend/run.py"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.periphmanager.app",
+    "productName": "PeriphManager",
+    "files": [
+      "electron/**/*",
+      "renderer/dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": ["**/*", "!.venv/**/*", "!__pycache__/**/*"]
+      },
+      {
+        "from": "data",
+        "to": "data"
+      }
+    ]
+  }
+}

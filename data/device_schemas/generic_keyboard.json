@@ -1,0 +1,13 @@
+{
+  "schema_id": "generic_keyboard",
+  "name": "Genel Klavye",
+  "type": "keyboard",
+  "comment": "Tuş haritası ve LED koordinatları. KeyboardMap.jsx bu dosyayı okur.",
+  "led_count": 0,
+  "keys": [
+    { "code": "ESC", "label": "Esc", "x": 0, "y": 0, "w": 1, "h": 1 },
+    { "code": "F1", "label": "F1", "x": 2, "y": 0, "w": 1, "h": 1 },
+    { "code": "A", "label": "A", "x": 1, "y": 3, "w": 1, "h": 1 },
+    { "code": "SPACE", "label": "Space", "x": 4, "y": 5, "w": 6, "h": 1 }
+  ]
+}

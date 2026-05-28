@@ -1,0 +1,37 @@
+# Bağımlılıklar
+node_modules/
+renderer/node_modules/
+
+# Python sanal ortam ve cache
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Build çıktıları
+dist/
+renderer/dist/
+build/
+release/
+
+# Veritabanı ve kullanıcı verisi (şema tutulur, içerik tutulmaz)
+data/*.db
+data/*.db-journal
+data/profiles/*.json
+
+# Ortam ve log
+.env
+*.log
+logs/
+
+# IDE / OS
+.vscode/
+.idea/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+
+# OneDrive senkron geçici dosyaları
+*.tmp
+~$*
