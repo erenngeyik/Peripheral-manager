@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python -m py_compile backend/main.py backend/engines/rgb_engine.py)"
+      "Bash(python -m py_compile backend/main.py backend/engines/rgb_engine.py)",
+      "Bash(git commit -q -m ' *)",
+      "Bash(python -m py_compile backend/main.py backend/services/macro_engine.py backend/input_state.py)",
+      "Bash(node --check electron/main.js)",
+      "Bash(python -m py_compile backend/main.py backend/engines/input_remapper.py)"
     ]
   }
 }

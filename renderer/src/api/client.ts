@@ -90,6 +90,38 @@ export interface RGBEffect {
   params: EffectParam[];
 }
 
+// --- Makrolar --------------------------------------------------------------
+
+export interface MacroEvent {
+  type: 'key_down' | 'key_up' | 'mouse_down' | 'mouse_up';
+  value: string;
+  delay_ms: number;
+}
+
+export interface Macro {
+  id: number;
+  name: string;
+  profile_id: number | null;
+  loop: boolean;
+  events: MacroEvent[];
+}
+
+export interface MacroStatus {
+  available: boolean;
+  recording: boolean;
+  playing: boolean;
+  focused: boolean;
+  event_count: number;
+}
+
+// --- Tuş yeniden atama -----------------------------------------------------
+
+export interface RemapState {
+  available: boolean;
+  // şema tuş kodu -> makro_id
+  table: Record<string, number>;
+}
+
 export const api = {
   getStatus: () => request<{ status: string; version: string; device_count: number }>('/status'),
   getDevices: () => request<DeviceInfo[]>('/devices'),
@@ -117,4 +149,26 @@ export const api = {
     request<{ stopped: boolean }>(`/rgb/stop?device_id=${encodeURIComponent(deviceId)}`, {
       method: 'POST',
     }),
+
+  // Makrolar
+  getMacroStatus: () => request<MacroStatus>('/macros/status'),
+  startRecording: () => request<{ recording: boolean }>('/macros/record/start', { method: 'POST' }),
+  stopRecording: () =>
+    request<{ recording: boolean; events: MacroEvent[] }>('/macros/record/stop', {
+      method: 'POST',
+    }),
+  getMacros: () => request<Macro[]>('/macros'),
+  createMacro: (name: string, events: MacroEvent[], loop: boolean, profileId: number | null = null) =>
+    request<Macro>('/macros', {
+      method: 'POST',
+      body: { name, events, loop, profile_id: profileId },
+    }),
+  deleteMacro: (id: number) => request<null>(`/macros/${id}`, { method: 'DELETE' }),
+  playMacro: (id: number) => request<{ playing: boolean }>(`/macros/${id}/play`, { method: 'POST' }),
+  stopMacro: () => request<{ playing: boolean }>('/macros/stop', { method: 'POST' }),
+
+  // Tuş yeniden atama (sistem geneli)
+  getRemap: () => request<RemapState>('/remap'),
+  setRemap: (table: Record<string, number>) =>
+    request<RemapState>('/remap', { method: 'PUT', body: { table } }),
 };

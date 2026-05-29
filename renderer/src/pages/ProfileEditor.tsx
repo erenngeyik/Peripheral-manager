@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react';
 
 import KeyboardMap from '../components/KeyboardMap';
 import { useDeviceStore } from '../store/deviceStore';
+import { useMacroStore } from '../store/macroStore';
 import { useProfileStore } from '../store/profileStore';
 
 export default function ProfileEditor() {
   const { devices, fetchDevices } = useDeviceStore();
   const { profiles, loading, error, fetchProfiles, createProfile, deleteProfile, activateProfile } =
     useProfileStore();
+  const { macros, remap, fetchMacros, fetchRemap, setMapping } = useMacroStore();
 
   // Hangi cihaz için profil yönetiyoruz
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -22,10 +24,12 @@ export default function ProfileEditor() {
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
   const schemaId = selectedDevice?.schema_id ?? null;
 
-  // Açılışta cihazları çek
+  // Açılışta cihazları + makro/remap verisini çek
   useEffect(() => {
     fetchDevices();
-  }, [fetchDevices]);
+    fetchMacros();
+    fetchRemap();
+  }, [fetchDevices, fetchMacros, fetchRemap]);
 
   // Cihaz listesi gelince ilkini otomatik seç
   useEffect(() => {
@@ -178,21 +182,43 @@ export default function ProfileEditor() {
                 />
               </div>
 
-              {/* Sağ: seçili tuşun atama paneli (gerçek atama Faz 4'te) */}
-              <div className="w-full lg:w-64 shrink-0">
+              {/* Sağ: seçili tuşun atama paneli — makro ata (sistem geneli remap) */}
+              <div className="w-full lg:w-72 shrink-0">
                 <div className="bg-surface border border-white/5 rounded-lg p-4">
                   {selectedKey ? (
                     <>
                       <p className="text-sm text-gray-400 mb-1">Seçili tuş</p>
                       <p className="text-xl font-mono mb-4">{selectedKey}</p>
-                      <p className="text-xs text-gray-500">
-                        Atama seçenekleri (tuş, makro, medya, betik) Faz 4'te eklenecek.
+
+                      <label className="block text-xs text-gray-400 mb-2">Makro ata</label>
+                      <select
+                        value={remap[selectedKey] ?? ''}
+                        onChange={(e) =>
+                          setMapping(selectedKey, e.target.value ? Number(e.target.value) : null)
+                        }
+                        className="w-full bg-base border border-white/10 rounded-md px-3 py-2 text-sm"
+                      >
+                        <option value="">— Atama yok —</option>
+                        {macros.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      {macros.length === 0 && (
+                        <p className="mt-2 text-[11px] text-gray-500">
+                          Önce Makrolar sekmesinden bir makro kaydet.
+                        </p>
+                      )}
+
+                      <p className="mt-3 text-[11px] text-gray-600">
+                        Atama sistem genelinde çalışır: tuşa basıldığında makro tetiklenir.
+                        Diğer atama türleri (medya, betik) Faz 5'te.
                       </p>
                     </>
                   ) : (
-                    <p className="text-sm text-gray-500">
-                      Atamasını düzenlemek için bir tuş seç.
-                    </p>
+                    <p className="text-sm text-gray-500">Atamasını düzenlemek için bir tuş seç.</p>
                   )}
                 </div>
               </div>

@@ -87,6 +87,12 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
 
+  // Pencere odağını backend'e bildir — pynput dinleyici yalnızca odakken çalışır
+  mainWindow.on('focus', () => reportFocus(true));
+  mainWindow.on('blur', () => reportFocus(false));
+  // Gizlenince de odak kaybı say (güvenli taraf)
+  mainWindow.on('hide', () => reportFocus(false));
+
   // Pencere kapatılınca tray'e gizle (uygulama arka planda kalır)
   mainWindow.on('close', (e) => {
     if (!app.isQuitting) {
@@ -94,6 +100,16 @@ function createWindow() {
       mainWindow.hide();
     }
   });
+}
+
+function reportFocus(focused) {
+  // Backend'e odak durumunu POST et (ulaşılamazsa sessizce geç)
+  const body = JSON.stringify({ focused });
+  fetch(`${BACKEND_URL}/input/focus`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  }).catch(() => {});
 }
 
 function createTray() {

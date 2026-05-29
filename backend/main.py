@@ -10,8 +10,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from devices.device_registry import DeviceRegistry
+from engines.input_remapper import InputRemapper
 from engines.rgb_engine import RGBEngine
-from models.database import init_db
+from input_state import focus_state
+from models.database import SessionLocal, init_db
+from models.macro import Macro
+from services.macro_engine import MacroEngine
 from services.profile_manager import ProfileManager
 
 # Bağlı cihazları tutan tekil registry örneği
@@ -20,6 +24,23 @@ registry = DeviceRegistry()
 profiles = ProfileManager()
 # RGB efekt motoru (cihaz erişimi için registry'yi kullanır)
 rgb = RGBEngine(registry)
+# Makro kayıt/oynatma motoru
+macros = MacroEngine()
+
+
+def _play_macro_by_id(macro_id: int) -> None:
+    # Remap tetiklemesi: makroyu DB'den yükleyip oynat
+    with SessionLocal() as db:
+        macro = db.get(Macro, macro_id)
+        if macro is None:
+            return
+        events = json.loads(macro.events or "[]")
+        loop = macro.loop
+    macros.play_macro(events, loop=loop)
+
+
+# Tuş yeniden atama (sistem geneli); tetiklenince makro oynatır
+remapper = InputRemapper(_play_macro_by_id)
 
 # Cihaz şema dosyalarının bulunduğu dizin (proje kökü/data/device_schemas)
 _SCHEMA_DIR = os.path.join(
@@ -36,7 +57,11 @@ async def lifespan(app: FastAPI):
     # Cihaz taramasını başlat
     registry.start()
     yield
-    # Kapanışta RGB döngülerini ve hot-plug dinleyicisini durdur
+    # Kapanışta remap/makro/RGB döngülerini ve hot-plug dinleyicisini durdur
+    remapper.stop()
+    macros.stop_playback()
+    if macros.status()["recording"]:
+        macros.stop_recording()
     rgb.stop_all()
     registry.stop()
 
@@ -81,6 +106,40 @@ class RGBApply(BaseModel):
     device_id: str
     effect: str
     params: dict = {}
+
+
+class FocusUpdate(BaseModel):
+    # Electron pencere odak bildirimi
+    focused: bool
+
+
+class MacroEvent(BaseModel):
+    # Tek bir makro olayı
+    type: str
+    value: str
+    delay_ms: int = 0
+
+
+class MacroCreate(BaseModel):
+    # Makro kaydetme isteği gövdesi
+    name: str
+    profile_id: int | None = None
+    loop: bool = False
+    events: list[MacroEvent] = []
+
+
+class MacroOut(BaseModel):
+    # Makro yanıt modeli
+    id: int
+    name: str
+    profile_id: int | None = None
+    loop: bool
+    events: list[MacroEvent]
+
+
+class RemapUpdate(BaseModel):
+    # Tuş -> makro_id atama tablosu (sistem geneli remap)
+    table: dict[str, int]
 
 
 # --- Endpoint'ler ----------------------------------------------------------
@@ -177,3 +236,119 @@ def stop_rgb(device_id: str) -> dict:
     # Cihazın efekt döngüsünü durdur
     rgb.stop(device_id)
     return {"stopped": True}
+
+
+# --- Girdi odağı + makro endpoint'leri (Faz 4) -----------------------------
+
+@app.post("/input/focus")
+def set_focus(payload: FocusUpdate) -> dict:
+    # Electron pencere odağını bildirir; pynput dinleyici buna göre olay işler
+    focus_state.set_focused(payload.focused)
+    return {"focused": payload.focused}
+
+
+@app.get("/macros/status")
+def macro_status() -> dict:
+    # Makro availability + kayıt/oynatma durumu
+    return macros.status()
+
+
+@app.post("/macros/record/start")
+def macro_record_start() -> dict:
+    # Kayıt başlat (yalnızca odaktaki olaylar kaydedilir)
+    try:
+        macros.start_recording()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return {"recording": True}
+
+
+@app.post("/macros/record/stop")
+def macro_record_stop() -> dict:
+    # Kayıt durdur, yakalanan olayları döndür
+    events = macros.stop_recording()
+    return {"recording": False, "events": events}
+
+
+@app.get("/macros", response_model=list[MacroOut])
+def list_macros() -> list[dict]:
+    # Kayıtlı makroları döndür
+    with SessionLocal() as db:
+        rows = db.query(Macro).order_by(Macro.id).all()
+        return [_macro_to_dict(m) for m in rows]
+
+
+@app.post("/macros", response_model=MacroOut, status_code=201)
+def create_macro(payload: MacroCreate) -> dict:
+    # Yeni makro kaydet (olaylar JSON blob olarak saklanır)
+    with SessionLocal() as db:
+        macro = Macro(
+            name=payload.name,
+            profile_id=payload.profile_id,
+            loop=payload.loop,
+            events=json.dumps([e.model_dump() for e in payload.events]),
+        )
+        db.add(macro)
+        db.commit()
+        db.refresh(macro)
+        return _macro_to_dict(macro)
+
+
+@app.delete("/macros/{macro_id}", status_code=204)
+def delete_macro(macro_id: int) -> None:
+    # Makroyu sil
+    with SessionLocal() as db:
+        macro = db.get(Macro, macro_id)
+        if macro is None:
+            raise HTTPException(status_code=404, detail="Makro bulunamadı")
+        db.delete(macro)
+        db.commit()
+
+
+@app.post("/macros/{macro_id}/play")
+def play_macro(macro_id: int) -> dict:
+    # Kayıtlı makroyu oynat
+    with SessionLocal() as db:
+        macro = db.get(Macro, macro_id)
+        if macro is None:
+            raise HTTPException(status_code=404, detail="Makro bulunamadı")
+        events = json.loads(macro.events or "[]")
+        loop = macro.loop
+    try:
+        macros.play_macro(events, loop=loop)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return {"playing": True}
+
+
+@app.post("/macros/stop")
+def stop_macro() -> dict:
+    # Oynatmayı durdur
+    macros.stop_playback()
+    return {"playing": False}
+
+
+# --- Tuş yeniden atama (remap) endpoint'leri (Faz 4) -----------------------
+
+@app.get("/remap")
+def get_remap() -> dict:
+    # Mevcut atama tablosu + availability
+    return {"available": remapper.available, "table": remapper.get_remap()}
+
+
+@app.put("/remap")
+def set_remap(payload: RemapUpdate) -> dict:
+    # Atama tablosunu güncelle (gerekirse global dinleyiciyi başlatır/durdurur)
+    remapper.set_remap(payload.table)
+    return {"available": remapper.available, "table": remapper.get_remap()}
+
+
+def _macro_to_dict(macro: Macro) -> dict:
+    # Macro ORM -> yanıt sözlüğü (events JSON'dan çözülür)
+    return {
+        "id": macro.id,
+        "name": macro.name,
+        "profile_id": macro.profile_id,
+        "loop": macro.loop,
+        "events": json.loads(macro.events or "[]"),
+    }
