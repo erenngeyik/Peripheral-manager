@@ -1,9 +1,209 @@
-// Profil oluşturma/düzenleme. (STUB — Faz 2'de doldurulacak.)
+// Profil oluşturma/düzenleme — cihaz seçimi + profil CRUD + aktifleştirme.
+import { useEffect, useState } from 'react';
+
+import KeyboardMap from '../components/KeyboardMap';
+import { useDeviceStore } from '../store/deviceStore';
+import { useProfileStore } from '../store/profileStore';
+
 export default function ProfileEditor() {
+  const { devices, fetchDevices } = useDeviceStore();
+  const { profiles, loading, error, fetchProfiles, createProfile, deleteProfile, activateProfile } =
+    useProfileStore();
+
+  // Hangi cihaz için profil yönetiyoruz
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  // Yeni profil adı girişi
+  const [newName, setNewName] = useState('');
+  // Düzenlenen profil ve tuş haritasında seçili tuş
+  const [editingProfileId, setEditingProfileId] = useState<number | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  // Seçili cihazın şema id'si (yalnızca klavye gibi şemalı cihazlarda var)
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
+  const schemaId = selectedDevice?.schema_id ?? null;
+
+  // Açılışta cihazları çek
+  useEffect(() => {
+    fetchDevices();
+  }, [fetchDevices]);
+
+  // Cihaz listesi gelince ilkini otomatik seç
+  useEffect(() => {
+    if (!selectedDeviceId && devices.length > 0) {
+      setSelectedDeviceId(devices[0].id);
+    }
+  }, [devices, selectedDeviceId]);
+
+  // Seçili cihaz değişince o cihazın profillerini çek + düzenleme durumunu sıfırla
+  useEffect(() => {
+    if (selectedDeviceId) {
+      fetchProfiles(selectedDeviceId);
+      setEditingProfileId(null);
+      setSelectedKey(null);
+    }
+  }, [selectedDeviceId, fetchProfiles]);
+
+  const handleCreate = async () => {
+    const name = newName.trim();
+    if (!name || !selectedDeviceId) return;
+    await createProfile(name, selectedDeviceId);
+    setNewName('');
+  };
+
+  const editingProfile = profiles.find((p) => p.id === editingProfileId) ?? null;
+
   return (
-    <div>
-      <h2 className="text-2xl font-semibold mb-4">Profil Düzenleyici</h2>
-      <p className="text-gray-400">Bu sayfa Faz 2'de uygulanacak (tuş haritası + atamalar).</p>
+    <div className="max-w-4xl">
+      <h2 className="text-2xl font-semibold mb-6">Profil Düzenleyici</h2>
+
+      {/* Cihaz seçici */}
+      <div className="mb-6">
+        <label className="block text-sm text-gray-400 mb-2">Cihaz</label>
+        {devices.length === 0 ? (
+          <p className="text-gray-500 text-sm">
+            Bağlı cihaz yok. Panel'den cihazların görünüp görünmediğini kontrol et.
+          </p>
+        ) : (
+          <select
+            value={selectedDeviceId}
+            onChange={(e) => setSelectedDeviceId(e.target.value)}
+            className="bg-surface border border-white/10 rounded-md px-3 py-2 text-sm w-full max-w-sm"
+          >
+            {devices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.type})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {/* Yeni profil oluştur */}
+      {selectedDeviceId && (
+        <div className="mb-6 flex gap-2 max-w-sm">
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+            placeholder="Yeni profil adı"
+            className="flex-1 bg-surface border border-white/10 rounded-md px-3 py-2 text-sm"
+          />
+          <button
+            onClick={handleCreate}
+            disabled={!newName.trim()}
+            className="px-4 py-2 rounded-md bg-accent/15 text-accent text-sm hover:bg-accent/25 disabled:opacity-40 transition-colors"
+          >
+            Oluştur
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 rounded-md bg-red-500/10 border border-red-500/30 p-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
+
+      {loading && <p className="text-gray-400 text-sm">Profiller yükleniyor…</p>}
+
+      {/* Profil listesi */}
+      {!loading && selectedDeviceId && profiles.length === 0 && (
+        <p className="text-gray-500 text-sm">Bu cihaz için henüz profil yok.</p>
+      )}
+
+      <ul className="flex flex-col gap-2">
+        {profiles.map((p) => (
+          <li
+            key={p.id}
+            className="flex items-center justify-between bg-surface border border-white/5 rounded-lg px-4 py-3"
+          >
+            <div className="flex items-center gap-3">
+              <span className="font-medium">{p.name}</span>
+              {p.is_active && (
+                <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                  Aktif
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setEditingProfileId(p.id);
+                  setSelectedKey(null);
+                }}
+                className={`text-xs px-3 py-1.5 rounded transition-colors ${
+                  editingProfileId === p.id
+                    ? 'bg-accent/15 text-accent'
+                    : 'bg-white/5 hover:bg-white/10'
+                }`}
+              >
+                Düzenle
+              </button>
+              <button
+                onClick={() => activateProfile(p.id)}
+                disabled={p.is_active}
+                className="text-xs px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 disabled:opacity-40 transition-colors"
+              >
+                Aktif et
+              </button>
+              <button
+                onClick={() => {
+                  if (editingProfileId === p.id) setEditingProfileId(null);
+                  deleteProfile(p.id);
+                }}
+                className="text-xs px-3 py-1.5 rounded bg-red-500/10 text-red-300 hover:bg-red-500/20 transition-colors"
+              >
+                Sil
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {/* Tuş haritası + atama paneli (yalnızca bir profil düzenlenirken) */}
+      {editingProfile && (
+        <div className="mt-8 border-t border-white/5 pt-6">
+          <h3 className="text-lg font-medium mb-4">
+            Tuş Haritası — <span className="text-accent">{editingProfile.name}</span>
+          </h3>
+
+          {schemaId ? (
+            <div className="flex flex-col lg:flex-row gap-6">
+              {/* Sol: tıklanabilir tuş haritası */}
+              <div className="flex-1">
+                <KeyboardMap
+                  schemaId={schemaId}
+                  selectedKey={selectedKey}
+                  onKeySelect={setSelectedKey}
+                />
+              </div>
+
+              {/* Sağ: seçili tuşun atama paneli (gerçek atama Faz 4'te) */}
+              <div className="w-full lg:w-64 shrink-0">
+                <div className="bg-surface border border-white/5 rounded-lg p-4">
+                  {selectedKey ? (
+                    <>
+                      <p className="text-sm text-gray-400 mb-1">Seçili tuş</p>
+                      <p className="text-xl font-mono mb-4">{selectedKey}</p>
+                      <p className="text-xs text-gray-500">
+                        Atama seçenekleri (tuş, makro, medya, betik) Faz 4'te eklenecek.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-gray-500">
+                      Atamasını düzenlemek için bir tuş seç.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500">
+              Bu cihaz türü için tuş haritası şeması yok (yalnızca klavyelerde mevcut).
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

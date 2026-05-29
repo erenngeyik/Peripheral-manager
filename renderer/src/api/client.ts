@@ -45,7 +45,48 @@ export interface DeviceInfo {
   schema_id?: string;
 }
 
+// --- Profil API'leri -------------------------------------------------------
+
+export interface Profile {
+  id: number;
+  name: string;
+  device_id: string;
+  is_active: boolean;
+  created_at: string | null;
+}
+
+// --- Cihaz şeması (tuş haritası) -------------------------------------------
+
+export interface SchemaKey {
+  code: string;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DeviceSchema {
+  schema_id: string;
+  name: string;
+  type: string;
+  led_count: number;
+  keys: SchemaKey[];
+}
+
 export const api = {
   getStatus: () => request<{ status: string; version: string; device_count: number }>('/status'),
   getDevices: () => request<DeviceInfo[]>('/devices'),
+
+  // Profiller — opsiyonel deviceId ile filtrele
+  getProfiles: (deviceId?: string) =>
+    request<Profile[]>(`/profiles${deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ''}`),
+  getProfile: (id: number) => request<Profile>(`/profiles/${id}`),
+  createProfile: (name: string, deviceId: string) =>
+    request<Profile>('/profiles', { method: 'POST', body: { name, device_id: deviceId } }),
+  deleteProfile: (id: number) => request<null>(`/profiles/${id}`, { method: 'DELETE' }),
+  activateProfile: (id: number) => request<Profile>(`/profiles/${id}/activate`, { method: 'PUT' }),
+
+  // Cihaz şeması (tuş haritası koordinatları)
+  getDeviceSchema: (schemaId: string) => request<DeviceSchema>(`/device-schemas/${schemaId}`),
 };

@@ -28,8 +28,8 @@
   - Python: `python -m venv backend/.venv && backend\.venv\Scripts\pip install -r backend/requirements.txt`
 
 ## Faz Durumu
-- [x] Faz 1 iskeleti (cihaz listeleme akışı) — devam ediyor
-- [ ] Faz 2 — Profil sistemi
+- [x] Faz 1 iskeleti (cihaz listeleme akışı)
+- [x] Faz 2 — Profil sistemi (CRUD, aktifleştirme, tuş haritası)
 - [ ] Faz 3 — RGB
 - [ ] Faz 4 — Makro & remap
 - [ ] Faz 5 — Gelişmiş özellikler
