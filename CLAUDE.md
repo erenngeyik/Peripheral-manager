@@ -32,4 +32,4 @@
 - [x] Faz 2 — Profil sistemi (CRUD, aktifleştirme, tuş haritası)
 - [x] Faz 3 — RGB (efektler, RGB Studio, HSV seçici, canlı önizleme)
 - [x] Faz 4 — Makro & remap (odak-kapılı kayıt, oynatma, sistem geneli remap)
-- [ ] Faz 5 — Gelişmiş özellikler
+- [x] Faz 5 — Gelişmiş özellikler (AppWatcher, profil içe/dışa aktarma, firmware, electron-builder)

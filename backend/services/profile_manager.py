@@ -1,13 +1,28 @@
 # Profil CRUD ve aktif profil takibi. SQLite (SQLAlchemy) üzerinde çalışır.
 from __future__ import annotations
 
+import json
+import os
+import re
 from datetime import datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from models.database import SessionLocal
-from models.profile import Profile
+from models.profile import KeyAssignment, Profile
+
+# Dışa aktarılan profillerin yazılacağı dizin (proje kökü/data/profiles)
+_PROFILES_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "data",
+    "profiles",
+)
+# Dosya adı için güvenli olmayan karakterleri temizle
+_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9_-]+")
+
+# Dışa aktarım biçimi sürümü (ileride uyumluluk için)
+EXPORT_VERSION = 1
 
 
 def _to_dict(profile: Profile) -> dict:
@@ -80,10 +95,54 @@ class ProfileManager:
             db.refresh(profile)
             return _to_dict(profile)
 
-    def export_profile(self, profile_id: int) -> str:
-        # TODO Faz 5: profili data/profiles/ altına JSON olarak yaz
-        raise NotImplementedError
+    def export_profile(self, profile_id: int) -> dict | None:
+        # Profili (+ tuş atamalarını) insan-okunabilir JSON sözlüğü olarak döndür
+        # ve data/profiles/{ad}.json dosyasına yaz. Bulunamazsa None.
+        with self._session() as db:
+            profile = db.get(Profile, profile_id)
+            if profile is None:
+                return None
+            data = {
+                "version": EXPORT_VERSION,
+                "name": profile.name,
+                "device_id": profile.device_id,
+                "assignments": [
+                    {
+                        "key_code": a.key_code,
+                        "action_type": a.action_type,
+                        "action_value": a.action_value,
+                    }
+                    for a in profile.assignments
+                ],
+            }
 
-    def import_profile(self, json_path: str) -> dict:
-        # TODO Faz 5: JSON'dan profil içe aktar
-        raise NotImplementedError
+        # Dosyaya yaz (dışa aktarım/paylaşım için)
+        os.makedirs(_PROFILES_DIR, exist_ok=True)
+        safe = _UNSAFE_FILENAME.sub("_", profile.name) or "profile"
+        path = os.path.join(_PROFILES_DIR, f"{safe}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return data
+
+    def import_profile(self, data: dict) -> dict:
+        # JSON sözlüğünden yeni profil (+ atamalar) oluştur.
+        name = str(data.get("name") or "İçe Aktarılan Profil")
+        device_id = str(data.get("device_id") or "")
+        assignments = data.get("assignments") or []
+
+        with self._session() as db:
+            profile = Profile(name=name, device_id=device_id, created_at=datetime.utcnow())
+            db.add(profile)
+            db.flush()  # id almak için
+            for a in assignments:
+                db.add(
+                    KeyAssignment(
+                        profile_id=profile.id,
+                        key_code=str(a.get("key_code", "")),
+                        action_type=str(a.get("action_type", "")),
+                        action_value=str(a.get("action_value", "")),
+                    )
+                )
+            db.commit()
+            db.refresh(profile)
+            return _to_dict(profile)

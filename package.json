@@ -12,7 +12,9 @@
     "dev:electron": "electron .",
     "build:renderer": "npm --prefix renderer run build",
     "start": "electron .",
-    "backend": "python backend/run.py"
+    "backend": "python backend/run.py",
+    "dist": "npm run build:renderer && electron-builder",
+    "dist:dir": "npm run build:renderer && electron-builder --dir"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
@@ -22,6 +24,10 @@
   "build": {
     "appId": "com.periphmanager.app",
     "productName": "PeriphManager",
+    "directories": {
+      "output": "release"
+    },
+    "asar": true,
     "files": [
       "electron/**/*",
       "renderer/dist/**/*"
@@ -30,12 +36,28 @@
       {
         "from": "backend",
         "to": "backend",
-        "filter": ["**/*", "!.venv/**/*", "!__pycache__/**/*"]
+        "filter": ["**/*", "!.venv/**/*", "!__pycache__/**/*", "!**/*.pyc"]
       },
       {
         "from": "data",
         "to": "data"
       }
-    ]
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PeriphManager"
+    }
   }
 }

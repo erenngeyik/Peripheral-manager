@@ -14,7 +14,9 @@ from engines.input_remapper import InputRemapper
 from engines.rgb_engine import RGBEngine
 from input_state import focus_state
 from models.database import SessionLocal, init_db
+from models.device_config import AppRule
 from models.macro import Macro
+from services.app_watcher import AppWatcher
 from services.macro_engine import MacroEngine
 from services.profile_manager import ProfileManager
 
@@ -42,6 +44,21 @@ def _play_macro_by_id(macro_id: int) -> None:
 # Tuş yeniden atama (sistem geneli); tetiklenince makro oynatır
 remapper = InputRemapper(_play_macro_by_id)
 
+
+def _get_app_rules() -> dict[str, int]:
+    # app_rules tablosunu {exe_name: profile_id} sözlüğüne çevir (AppWatcher için)
+    with SessionLocal() as db:
+        return {r.exe_name: r.profile_id for r in db.query(AppRule).all()}
+
+
+def _activate_profile(profile_id: int) -> None:
+    # AppWatcher eşleşmesinde profili aktifleştir
+    profiles.activate_profile(profile_id)
+
+
+# Ön plan uygulamasını izleyip otomatik profil değiştiren servis
+app_watcher = AppWatcher(_get_app_rules, _activate_profile)
+
 # Cihaz şema dosyalarının bulunduğu dizin (proje kökü/data/device_schemas)
 _SCHEMA_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "device_schemas"
@@ -56,8 +73,11 @@ async def lifespan(app: FastAPI):
     init_db()
     # Cihaz taramasını başlat
     registry.start()
+    # Ön plan uygulaması izleyicisini başlat (otomatik profil)
+    app_watcher.start()
     yield
-    # Kapanışta remap/makro/RGB döngülerini ve hot-plug dinleyicisini durdur
+    # Kapanışta izleyici/remap/makro/RGB döngülerini ve hot-plug dinleyicisini durdur
+    app_watcher.stop()
     remapper.stop()
     macros.stop_playback()
     if macros.status()["recording"]:
@@ -142,6 +162,19 @@ class RemapUpdate(BaseModel):
     table: dict[str, int]
 
 
+class AppRuleCreate(BaseModel):
+    # "exe çalışınca şu profili aktif et" kuralı
+    exe_name: str
+    profile_id: int
+
+
+class AppRuleOut(BaseModel):
+    # App kuralı yanıt modeli
+    id: int
+    exe_name: str
+    profile_id: int
+
+
 # --- Endpoint'ler ----------------------------------------------------------
 
 @app.get("/status", response_model=StatusResponse)
@@ -158,6 +191,15 @@ def get_status() -> StatusResponse:
 def get_devices() -> list[dict]:
     # Bağlı tüm HID cihazlarının özet bilgisini döndür
     return registry.list_devices()
+
+
+@app.get("/devices/{device_id}/firmware")
+def get_device_firmware(device_id: str) -> dict:
+    # Cihazın firmware/donanım bilgisini döndür
+    device = registry.get_device(device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Cihaz bulunamadı")
+    return device.get_firmware_info()
 
 
 # --- Profil endpoint'leri (Faz 2) ------------------------------------------
@@ -197,6 +239,21 @@ def activate_profile(profile_id: int) -> dict:
     if profile is None:
         raise HTTPException(status_code=404, detail="Profil bulunamadı")
     return profile
+
+
+@app.get("/profiles/{profile_id}/export")
+def export_profile(profile_id: int) -> dict:
+    # Profili JSON sözlüğü olarak döndür (UI dosyaya indirir) + data/profiles'a yazar
+    data = profiles.export_profile(profile_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Profil bulunamadı")
+    return data
+
+
+@app.post("/profiles/import", response_model=ProfileOut, status_code=201)
+def import_profile(data: dict) -> dict:
+    # JSON gövdesinden yeni profil içe aktar
+    return profiles.import_profile(data)
 
 
 # --- Cihaz şemaları (Faz 2) ------------------------------------------------
@@ -341,6 +398,50 @@ def set_remap(payload: RemapUpdate) -> dict:
     # Atama tablosunu güncelle (gerekirse global dinleyiciyi başlatır/durdurur)
     remapper.set_remap(payload.table)
     return {"available": remapper.available, "table": remapper.get_remap()}
+
+
+# --- AppWatcher + uygulama kuralları (Faz 5) -------------------------------
+
+@app.get("/app-watcher/status")
+def app_watcher_status() -> dict:
+    # Availability, çalışma durumu, mevcut ön plan exe
+    return app_watcher.status()
+
+
+@app.get("/app-rules", response_model=list[AppRuleOut])
+def list_app_rules() -> list[dict]:
+    # Tüm "exe -> profil" kurallarını döndür
+    with SessionLocal() as db:
+        return [
+            {"id": r.id, "exe_name": r.exe_name, "profile_id": r.profile_id}
+            for r in db.query(AppRule).order_by(AppRule.exe_name).all()
+        ]
+
+
+@app.post("/app-rules", response_model=AppRuleOut, status_code=201)
+def create_app_rule(payload: AppRuleCreate) -> dict:
+    # Yeni kural ekle (aynı exe varsa profili güncelle)
+    with SessionLocal() as db:
+        rule = db.query(AppRule).filter(AppRule.exe_name == payload.exe_name).first()
+        if rule is None:
+            rule = AppRule(exe_name=payload.exe_name, profile_id=payload.profile_id)
+            db.add(rule)
+        else:
+            rule.profile_id = payload.profile_id
+        db.commit()
+        db.refresh(rule)
+        return {"id": rule.id, "exe_name": rule.exe_name, "profile_id": rule.profile_id}
+
+
+@app.delete("/app-rules/{rule_id}", status_code=204)
+def delete_app_rule(rule_id: int) -> None:
+    # Kuralı sil
+    with SessionLocal() as db:
+        rule = db.get(AppRule, rule_id)
+        if rule is None:
+            raise HTTPException(status_code=404, detail="Kural bulunamadı")
+        db.delete(rule)
+        db.commit()
 
 
 def _macro_to_dict(macro: Macro) -> dict:

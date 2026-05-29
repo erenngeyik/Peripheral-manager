@@ -122,9 +122,36 @@ export interface RemapState {
   table: Record<string, number>;
 }
 
+// --- Otomatik profil (AppWatcher) ------------------------------------------
+
+export interface AppRule {
+  id: number;
+  exe_name: string;
+  profile_id: number;
+}
+
+export interface AppWatcherStatus {
+  available: boolean;
+  running: boolean;
+  current_exe: string | null;
+}
+
+// Cihaz firmware/donanım bilgisi
+export interface FirmwareInfo {
+  device_id: string;
+  hardware_version: string | null;
+  firmware_version: string | null;
+  manufacturer: string;
+  product: string;
+  serial_number: string;
+  queryable: boolean;
+}
+
 export const api = {
   getStatus: () => request<{ status: string; version: string; device_count: number }>('/status'),
   getDevices: () => request<DeviceInfo[]>('/devices'),
+  getFirmware: (deviceId: string) =>
+    request<FirmwareInfo>(`/devices/${encodeURIComponent(deviceId)}/firmware`),
 
   // Profiller — opsiyonel deviceId ile filtrele
   getProfiles: (deviceId?: string) =>
@@ -134,6 +161,10 @@ export const api = {
     request<Profile>('/profiles', { method: 'POST', body: { name, device_id: deviceId } }),
   deleteProfile: (id: number) => request<null>(`/profiles/${id}`, { method: 'DELETE' }),
   activateProfile: (id: number) => request<Profile>(`/profiles/${id}/activate`, { method: 'PUT' }),
+  // İçe/dışa aktarma (JSON)
+  exportProfile: (id: number) => request<Record<string, unknown>>(`/profiles/${id}/export`),
+  importProfile: (data: Record<string, unknown>) =>
+    request<Profile>('/profiles/import', { method: 'POST', body: data }),
 
   // Cihaz şeması (tuş haritası koordinatları)
   getDeviceSchema: (schemaId: string) => request<DeviceSchema>(`/device-schemas/${schemaId}`),
@@ -171,4 +202,14 @@ export const api = {
   getRemap: () => request<RemapState>('/remap'),
   setRemap: (table: Record<string, number>) =>
     request<RemapState>('/remap', { method: 'PUT', body: { table } }),
+
+  // Otomatik profil (AppWatcher)
+  getAppWatcherStatus: () => request<AppWatcherStatus>('/app-watcher/status'),
+  getAppRules: () => request<AppRule[]>('/app-rules'),
+  createAppRule: (exeName: string, profileId: number) =>
+    request<AppRule>('/app-rules', {
+      method: 'POST',
+      body: { exe_name: exeName, profile_id: profileId },
+    }),
+  deleteAppRule: (id: number) => request<null>(`/app-rules/${id}`, { method: 'DELETE' }),
 };

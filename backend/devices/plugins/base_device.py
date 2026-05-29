@@ -64,3 +64,24 @@ class BaseDevice(ABC):
         if self.driver is None:
             raise RuntimeError("HID sürücüsü bağlı değil")
         self.driver.write(self.hid_info, cmd)
+
+    # --- Firmware ------------------------------------------------------
+
+    def get_firmware_info(self) -> dict:
+        # Cihaz firmware/donanım bilgisi.
+        # Gerçek firmware sürümü üreticiye özel bir HID komutu gerektirir; generic
+        # plugin bunu bilemez. Bu yüzden USB tanımlayıcısındaki release_number'ı
+        # (bcdDevice) donanım sürümü olarak döndürürüz. Cihaza özel plugin'ler bu
+        # metodu gerçek firmware sorgusuyla geçersiz kılabilir.
+        release = self.hid_info.get("release_number", 0)
+        # bcdDevice biçimi: üst bayt . alt bayt (örn. 0x0210 -> "2.10")
+        version = f"{(release >> 8) & 0xFF}.{release & 0xFF:02d}" if release else None
+        return {
+            "device_id": self.device_id,
+            "hardware_version": version,  # USB release_number'dan türetildi
+            "firmware_version": None,  # generic cihazda bilinmiyor
+            "manufacturer": self.hid_info.get("manufacturer_string") or "",
+            "product": self.hid_info.get("product_string") or "",
+            "serial_number": self.hid_info.get("serial_number") or "",
+            "queryable": False,  # gerçek firmware sorgusu desteklenmiyor (generic)
+        }

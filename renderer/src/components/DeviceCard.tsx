@@ -1,5 +1,7 @@
 // Cihaz kartı — tek bir bağlı cihazın özetini gösterir.
-import type { DeviceInfo } from '../api/client';
+import { useState } from 'react';
+
+import { api, type DeviceInfo, type FirmwareInfo } from '../api/client';
 
 // Cihaz türüne göre basit simge (gerçek görseller Faz 5'te)
 const typeIcon: Record<string, string> = {
@@ -17,6 +19,17 @@ const typeLabel: Record<string, string> = {
 };
 
 export default function DeviceCard({ device }: { device: DeviceInfo }) {
+  // Firmware bilgisi talep üzerine çekilir
+  const [firmware, setFirmware] = useState<FirmwareInfo | null>(null);
+  const [loadingFw, setLoadingFw] = useState(false);
+
+  const loadFirmware = async () => {
+    setLoadingFw(true);
+    const res = await api.getFirmware(device.id);
+    if (res.ok && res.data) setFirmware(res.data);
+    setLoadingFw(false);
+  };
+
   return (
     <div className="bg-surface rounded-xl border border-white/5 p-5 flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -47,6 +60,33 @@ export default function DeviceCard({ device }: { device: DeviceInfo }) {
         {device.vendor_id.toString(16).padStart(4, '0')}:
         {device.product_id.toString(16).padStart(4, '0')}
       </p>
+
+      {/* Firmware bilgisi */}
+      <div className="border-t border-white/5 pt-3">
+        {firmware ? (
+          <div className="text-[11px] text-gray-400 space-y-0.5">
+            <div>
+              Donanım sürümü:{' '}
+              <span className="text-gray-200">{firmware.hardware_version ?? 'bilinmiyor'}</span>
+            </div>
+            <div>
+              Firmware:{' '}
+              <span className="text-gray-200">
+                {firmware.firmware_version ?? (firmware.queryable ? '—' : 'sorgulanamıyor')}
+              </span>
+            </div>
+            {firmware.serial_number && <div>Seri: {firmware.serial_number}</div>}
+          </div>
+        ) : (
+          <button
+            onClick={loadFirmware}
+            disabled={loadingFw}
+            className="text-[11px] px-2 py-1 rounded bg-white/5 hover:bg-white/10 disabled:opacity-40 transition-colors"
+          >
+            {loadingFw ? 'Yükleniyor…' : 'Firmware bilgisi'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

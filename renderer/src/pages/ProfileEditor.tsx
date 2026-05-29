@@ -1,6 +1,7 @@
 // Profil oluşturma/düzenleme — cihaz seçimi + profil CRUD + aktifleştirme.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { api } from '../api/client';
 import KeyboardMap from '../components/KeyboardMap';
 import { useDeviceStore } from '../store/deviceStore';
 import { useMacroStore } from '../store/macroStore';
@@ -54,6 +55,36 @@ export default function ProfileEditor() {
     setNewName('');
   };
 
+  // Profili JSON olarak indir
+  const handleExport = async (id: number, name: string) => {
+    const res = await api.exportProfile(id);
+    if (!res.ok || !res.data) return;
+    const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name || 'profil'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Gizli dosya girişini tetikle
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Seçilen JSON dosyasını içe aktar
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // aynı dosya tekrar seçilebilsin
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const res = await api.importProfile(data);
+      if (res.ok) await fetchProfiles(selectedDeviceId || undefined);
+    } catch {
+      // Geçersiz JSON — sessizce yok say (basit; istenirse hata gösterilir)
+    }
+  };
+
   const editingProfile = profiles.find((p) => p.id === editingProfileId) ?? null;
 
   return (
@@ -102,6 +133,23 @@ export default function ProfileEditor() {
         </div>
       )}
 
+      {/* İçe aktar (JSON dosyası) */}
+      <div className="mb-6">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          onChange={handleImportFile}
+          className="hidden"
+        />
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          className="text-sm px-4 py-2 rounded-md bg-white/5 hover:bg-white/10 transition-colors"
+        >
+          Profili İçe Aktar (JSON)
+        </button>
+      </div>
+
       {error && (
         <div className="mb-4 rounded-md bg-red-500/10 border border-red-500/30 p-3 text-sm text-red-300">
           {error}
@@ -149,6 +197,12 @@ export default function ProfileEditor() {
                 className="text-xs px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 disabled:opacity-40 transition-colors"
               >
                 Aktif et
+              </button>
+              <button
+                onClick={() => handleExport(p.id, p.name)}
+                className="text-xs px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 transition-colors"
+              >
+                Dışa aktar
               </button>
               <button
                 onClick={() => {
