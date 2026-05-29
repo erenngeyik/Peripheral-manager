@@ -74,6 +74,22 @@ export interface DeviceSchema {
   keys: SchemaKey[];
 }
 
+// --- RGB efektleri ---------------------------------------------------------
+
+// Tek bir efekt parametresinin şeması (UI form üretimi için)
+export interface EffectParam {
+  name: string;
+  type: 'color' | 'range';
+  default: number | number[];
+  min?: number;
+  max?: number;
+}
+
+export interface RGBEffect {
+  name: string;
+  params: EffectParam[];
+}
+
 export const api = {
   getStatus: () => request<{ status: string; version: string; device_count: number }>('/status'),
   getDevices: () => request<DeviceInfo[]>('/devices'),
@@ -89,4 +105,16 @@ export const api = {
 
   // Cihaz şeması (tuş haritası koordinatları)
   getDeviceSchema: (schemaId: string) => request<DeviceSchema>(`/device-schemas/${schemaId}`),
+
+  // RGB efektleri
+  getRgbEffects: () => request<RGBEffect[]>('/rgb/effects'),
+  applyRgb: (deviceId: string, effect: string, params: Record<string, unknown>) =>
+    request<{ applied: boolean }>('/rgb/apply', {
+      method: 'POST',
+      body: { device_id: deviceId, effect, params },
+    }),
+  stopRgb: (deviceId: string) =>
+    request<{ stopped: boolean }>(`/rgb/stop?device_id=${encodeURIComponent(deviceId)}`, {
+      method: 'POST',
+    }),
 };

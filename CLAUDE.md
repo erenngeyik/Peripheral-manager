@@ -30,6 +30,6 @@
 ## Faz Durumu
 - [x] Faz 1 iskeleti (cihaz listeleme akışı)
 - [x] Faz 2 — Profil sistemi (CRUD, aktifleştirme, tuş haritası)
-- [ ] Faz 3 — RGB
+- [x] Faz 3 — RGB (efektler, RGB Studio, HSV seçici, canlı önizleme)
 - [ ] Faz 4 — Makro & remap
 - [ ] Faz 5 — Gelişmiş özellikler

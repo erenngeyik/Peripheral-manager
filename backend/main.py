@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from devices.device_registry import DeviceRegistry
+from engines.rgb_engine import RGBEngine
 from models.database import init_db
 from services.profile_manager import ProfileManager
 
@@ -17,6 +18,8 @@ from services.profile_manager import ProfileManager
 registry = DeviceRegistry()
 # Profil CRUD servisi
 profiles = ProfileManager()
+# RGB efekt motoru (cihaz erişimi için registry'yi kullanır)
+rgb = RGBEngine(registry)
 
 # Cihaz şema dosyalarının bulunduğu dizin (proje kökü/data/device_schemas)
 _SCHEMA_DIR = os.path.join(
@@ -33,7 +36,8 @@ async def lifespan(app: FastAPI):
     # Cihaz taramasını başlat
     registry.start()
     yield
-    # Kapanışta hot-plug dinleyicisini durdur
+    # Kapanışta RGB döngülerini ve hot-plug dinleyicisini durdur
+    rgb.stop_all()
     registry.stop()
 
 
@@ -70,6 +74,13 @@ class ProfileOut(BaseModel):
     device_id: str
     is_active: bool
     created_at: str | None = None
+
+
+class RGBApply(BaseModel):
+    # RGB efekti uygulama isteği gövdesi
+    device_id: str
+    effect: str
+    params: dict = {}
 
 
 # --- Endpoint'ler ----------------------------------------------------------
@@ -143,9 +154,26 @@ def get_device_schema(schema_id: str) -> dict:
         return json.load(f)
 
 
-# --- Faz 3+ için yer tutucu endpoint'ler -----------------------------------
+# --- RGB endpoint'leri (Faz 3) ---------------------------------------------
+
+@app.get("/rgb/effects")
+def list_rgb_effects() -> list[dict]:
+    # Kullanılabilir efektler + parametre şemaları
+    return rgb.list_effects()
+
 
 @app.post("/rgb/apply")
-def apply_rgb() -> dict:
-    # TODO Faz 3: RGBEngine ile efekti cihaza gönder
-    return {"applied": False, "detail": "RGB henüz uygulanmadı (Faz 3)"}
+def apply_rgb(payload: RGBApply) -> dict:
+    # Efekti cihaza uygula (animasyon döngüsünü başlat)
+    try:
+        rgb.apply_effect(payload.device_id, payload.effect, payload.params)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"applied": True}
+
+
+@app.post("/rgb/stop")
+def stop_rgb(device_id: str) -> dict:
+    # Cihazın efekt döngüsünü durdur
+    rgb.stop(device_id)
+    return {"stopped": True}
