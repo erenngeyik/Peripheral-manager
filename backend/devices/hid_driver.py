@@ -51,3 +51,27 @@ class HIDDriver:
             return bytes(device.read(length, timeout_ms))
         finally:
             device.close()
+
+    # --- Feature report (Razer vb. cihazlar bunu kullanır) -------------
+
+    def send_feature_report(self, hid_info: dict, data: bytes) -> int:
+        # Feature report gönder. data[0] = report id (Razer için 0x00).
+        if not HID_AVAILABLE:
+            raise RuntimeError("hidapi yüklü değil")
+        device = hid.device()
+        try:
+            device.open_path(hid_info["path"])
+            return device.send_feature_report(data)
+        finally:
+            device.close()
+
+    def get_feature_report(self, hid_info: dict, report_id: int, length: int) -> bytes:
+        # Feature report oku (length = report id dahil bayt sayısı).
+        if not HID_AVAILABLE:
+            raise RuntimeError("hidapi yüklü değil")
+        device = hid.device()
+        try:
+            device.open_path(hid_info["path"])
+            return bytes(device.get_feature_report(report_id, length))
+        finally:
+            device.close()

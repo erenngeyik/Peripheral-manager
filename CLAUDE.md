@@ -17,6 +17,8 @@
 - UI hiçbir zaman doğrudan HID'e erişmez, sadece REST API kullanır
 - Yeni cihaz desteği için `backend/devices/plugins/` altına plugin ekle
 - Windows'ta OneDrive klasöründeyse `npm install` öncesi sync'i durdur
+- Razer cihazlarını kontrol için **Razer Synapse/Chroma SDK servisleri kapalı** olmalı (aynı anda iki kontrolcü olamaz; servisler komutları ezer)
+- Razer kontrol koleksiyonu cihaza göre değişir; plugin'de `control_usage_page/usage/interface` ile seçilir. Klavyeler için renkten önce sürücü modu (`needs_driver_mode`) gerekebilir
 
 ## Geliştirme Komutları
 - Backend (tek başına): `python backend/run.py`

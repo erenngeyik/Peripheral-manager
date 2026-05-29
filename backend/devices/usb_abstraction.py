@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 from devices.plugins.base_device import BaseDevice
+from devices.plugins.blackwidow_v4_pro import BlackWidowV4Pro
 from devices.plugins.generic_keyboard import GenericKeyboard
 from devices.plugins.generic_mouse import GenericMouse
 from devices.plugins.generic_headset import GenericHeadset
+from devices.plugins.mamba_elite import MambaElite
+from devices.plugins.steelseries_headset import SteelSeriesHeadset
 
-# VID/PID -> özel plugin eşlemesi. (Faz 5'te markaya özgü plugin'ler eklenecek.)
-# Örn: (0x1532, 0x0084): RazerDeathadder
-SPECIFIC_PLUGINS: dict[tuple[int, int], type[BaseDevice]] = {}
+# VID/PID -> özel plugin eşlemesi. Yeni cihaz için plugin yazıp buraya ekle.
+SPECIFIC_PLUGINS: dict[tuple[int, int], type[BaseDevice]] = {
+    (0x1532, 0x028D): BlackWidowV4Pro,   # Razer BlackWidow V4 Pro (klavye)
+    (0x1532, 0x006C): MambaElite,        # Razer Mamba Elite (fare)
+    (0x1038, 0x12E5): SteelSeriesHeadset,  # SteelSeries kulaklık
+}
 
 # HID usage page / usage değerlerinden cihaz türü tahmini
 # (Windows'ta usage_page çoğu cihaz için doludur)
@@ -44,6 +50,20 @@ def load_plugin(hid_info: dict) -> BaseDevice | None:
     # 1) Modele özgü plugin var mı?
     specific = SPECIFIC_PLUGINS.get((vid, pid))
     if specific is not None:
+        # Çok koleksiyonlu cihazlarda yalnızca KONTROL koleksiyonunu yükle
+        # (usage_page/usage ile). Bu hem mükerrer kartları eler hem komutu
+        # doğru koleksiyona gönderir. Plugin control_usage_page/usage tanımlamazsa
+        # filtre uygulanmaz (tüm koleksiyonlar yüklenir).
+        cup = getattr(specific, "control_usage_page", None)
+        cu = getattr(specific, "control_usage", None)
+        ci = getattr(specific, "control_interface", None)
+        if cup is not None and cu is not None:
+            if hid_info.get("usage_page") != cup or hid_info.get("usage") != cu:
+                return None
+            # Aynı usage birden çok arabirimde olabilir (ör. BlackWidow u=0x00);
+            # control_interface tanımlıysa arabirim numarasıyla da eşleştir.
+            if ci is not None and hid_info.get("interface_number") != ci:
+                return None
         return specific(hid_info)
 
     # 2) Yoksa türe göre generic plugin seç
