@@ -208,6 +208,12 @@ class RGBEngine:
         if effect_cls is None:
             raise ValueError("Bilinmeyen efekt")
 
+        # Klavye gibi bazı Razer cihazlar RGB komutlarını ancak driver mode'da kabul eder.
+        # Her yeni efekt uygulamasında modu yeniden dene; önceki deneme başarısız olmuş
+        # ya da cihaz tekrar onboard moda dönmüş olabilir.
+        if getattr(device, "needs_driver_mode", False):
+            setattr(device, "_driver_mode_set", False)
+
         # LED sayısı cihaz bilgisinden; en az 1
         led_count = max(1, int(device.get_info().get("led_count", 0)) or 1)
 

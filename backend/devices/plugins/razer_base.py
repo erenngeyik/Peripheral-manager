@@ -131,6 +131,7 @@ class RazerDevice(BaseDevice):
                 self.set_driver_mode()
             except Exception as exc:  # pragma: no cover
                 logger.info("Sürücü modu ayarlanamadı: %s", exc)
+                return
             self._driver_mode_set = True
 
     def set_static(self, color: tuple[int, int, int]) -> None:
